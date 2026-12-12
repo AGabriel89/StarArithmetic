@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Suma Galáctica</title>
+<meta name="claude:search" content="Videojuego educativo 2D en pixel art espacial para practicar sumas del 1 al 20. Pilotas una nave que dispara al asteroide con la respuesta correcta, esquiva naves enemigas y tiene 3 vidas. Se juega con teclado o pantalla táctil. Parecido a un arcade clásico de naves.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#05060f;--ink:#e8f1ff;--gold:#ffd84a;--gold-d:#b8860b;--cyan:#5ee6ff;--red:#ff4d4d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:'Press Start 2P',monospace;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center}
+#wrap{position:relative;width:min(100vw,calc(100vh*2/3));width:min(100vw,calc(100dvh*2/3));aspect-ratio:2/3;outline:2px solid #1b2350}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6em;padding:1.5em;text-align:center;background:rgba(5,6,15,.74)}
+.hide{display:none!important}
+h1{margin:0;font-size:2.1em;line-height:1.35;color:var(--gold);text-shadow:.12em .12em 0 #a1330b,.24em .24em 0 #3b0d02}
+h2{margin:0;font-size:1.2em;line-height:1.5;color:var(--gold)}
+p{margin:0;font-size:.72em;line-height:2;max-width:32em}
+.sub{color:var(--cyan);font-size:.8em}
+.key{color:var(--gold)}
+.big{font-size:2.4em;color:var(--cyan)}
+.btn{font:inherit;font-size:.95em;padding:1em 1.4em;background:var(--gold);color:#1a1200;border:0;box-shadow:0 .35em 0 var(--gold-d);cursor:pointer}
+.btn:active{transform:translateY(.25em);box-shadow:0 .1em 0 var(--gold-d)}
+.btn:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+#fire{display:none;position:absolute;right:1em;bottom:calc(1em + env(safe-area-inset-bottom,0px));width:7em;height:7em;border-radius:50%;border:.3em solid #ffd2d2;background:var(--red);color:#fff;font:inherit;font-size:.65em;touch-action:none}
+@media (pointer:coarse){#fire.on{display:block}}
+@media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="cv" aria-label="Juego de sumas con una nave espacial"></canvas>
+<button id="fire" class="on hide">FUEGO</button>
+
+<section id="title" class="screen">
+  <h1>SUMA<br>GALÁCTICA</h1>
+  <p class="sub">Misión espacial de sumas</p>
+  <button class="btn" id="b1">INICIAR</button>
+</section>
+
+<section id="help" class="screen hide">
+  <h2>TU MISIÓN</h2>
+  <p>Arriba verás una suma, por ejemplo <span class="key">7 + 8 = ?</span><br>Dispara al asteroide que tenga la <span class="key">respuesta correcta</span>.</p>
+  <p>Tienes <span class="key">3 vidas</span>. Pierdes una si chocas, si una nave enemiga te dispara o si destruyes un número incorrecto.</p>
+  <p>FLECHAS o WASD: mover<br>ESPACIO: disparar<br>En celular: arrastra el dedo y toca FUEGO</p>
+  <button class="btn" id="b2">¡A JUGAR!</button>
+</section>
+
+<section id="over" class="screen hide">
+  <h2>FIN DE LA MISIÓN</h2>
+  <p>Puntería<br>(sumas correctas)</p>
+  <div class="big" id="r1">0</div>
+  <p>Puntos: <span class="key" id="r2">0</span></p>
+  <button class="btn" id="b3">JUGAR DE NUEVO</button>
+</section>
+
+<section id="win" class="screen hide">
+  <h1>¡GANASTE!</h1>
+  <p class="sub">¡Lo hiciste genial!<br>Completaste la misión</p>
+  <p>Puntería: <span class="key" id="w1">0</span> sumas correctas<br>Puntos: <span class="key" id="w2">0</span></p>
+  <button class="btn" id="b4">JUGAR DE NUEVO</button>
+</section>
+</div>
+
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=360,H=540;cv.width=W;cv.height=H;ctx.imageSmoothingEnabled=false;
+const wrap=document.getElementById('wrap'),$=id=>document.getElementById(id);
+const FONT="'Press Start 2P',monospace",R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function fit(){wrap.style.fontSize=wrap.clientWidth/36+'px'}addEventListener('resize',fit);fit();
+
+/* ---------- sprites ---------- */
+function sprite(rows,s,pal){const c=document.createElement('canvas');c.width=rows[0].length*s;c.height=rows.length*s;const x=c.getContext('2d');
+ rows.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch!=='.'){x.fillStyle=pal[ch];x.fillRect(i*s,j*s,s,s)}}));return c}
+const sPlayer=sprite([
+".....a.....",".....a.....","....bab....","....bcb....","..a.bcb.a..","..abbcbba..",".aabbbbbaa.","aaabbbbbaaa","a.abbbbba.a","r.a.rrr.a.r"],3,
+{a:'#cfd8e3',b:'#7f8fa6',c:'#5ee6ff',r:'#ff4d4d'});
+const sEnemy=sprite([
+"aa.......aa","aa..ddd..aa","aa.dcccd.aa","aaadcccdaaa","aa.dcccd.aa","aa..ddd..aa","aa.......aa"],3,
+{a:'#8a2a4a',d:'#4a4f66',c:'#ff5a5a'});
+function mkRock(){const s=4,n=11,c=document.createElement('canvas');c.width=c.height=n*s;const x=c.getContext('2d');
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const d=Math.hypot(i-5,j-5);if(d<=5.4-Math.random()*1.1){x.fillStyle=d>4?'#5e5144':(Math.random()<.2?'#7a6a58':'#9a8670');x.fillRect(i*s,j*s,s,s)}}return c}
+const sRocks=[mkRock(),mkRock(),mkRock()];
+
+/* ---------- estado ---------- */
+let st='title',player,bullets,ebullets,rocks,enemies,parts,lives,score,hits,op,msg='',msgC='#fff',msgT=0,invuln,shake,tRock,tEnemy,cool,time=0,last=0,firing=false,target=null;
+parts=[];
+const keys={},stars=Array.from({length:70},()=>({x:R(0,W),y:R(0,H),s:R(15,80),z:R(1,2),c:['#fff','#9fb4ff','#ffe9a8'][R(0,2)]}));
+function show(id){['title','help','over','win'].forEach(s=>$(s).classList.toggle('hide',s!==id));$('fire').classList.toggle('hide',id!=='play')}
+function flash(t,c){msg=t;msgC=c;msgT=1.6}
+function boom(x,y,c,n=14){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=R(40,130);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:.5,c})}}
+
+function start(){lives=3;score=0;hits=0;bullets=[];ebullets=[];rocks=[];enemies=[];parts=[];invuln=0;shake=0;cool=0;tRock=0;tEnemy=3;target=null;msgT=0;
+ player={x:W/2,y:H-80};newOp();st='play';show('play');document.activeElement&&document.activeElement.blur()}
+function newOp(){const a=R(1,19),b=R(1,20-a);op={a,b,ans:a+b};rocks.forEach(r=>boom(r.x,r.y,'#9a8670',6));rocks=[];
+ spawnRock(op.ans);spawnRock(wrongN(),-110);spawnRock(wrongN(),-200)}
+function wrongN(){let n;do{n=Math.random()<.6?op.ans+R(-4,4):R(1,20)}while(n<1||n>20||n===op.ans);return n}
+function spawnRock(n,y=-24){rocks.push({x:R(30,W-30),y,vx:R(-12,12),vy:R(32,55)*(lvl()>=4?1.45:1),n,sp:R(0,2)})}
+
+function loseLife(force,text){if(invuln>0&&!force)return;lives--;invuln=1.5;shake=.3;boom(player.x,player.y,'#ffd84a',16);flash(text,'#ff7a7a');
+ if(lives<=0){st='dying';boom(player.x,player.y,'#ff5a5a',30);setTimeout(()=>{$('r1').textContent=hits;$('r2').textContent=score;st='over';show('over')},800)}}
+
+/* ---------- lógica ---------- */
+const lvl=()=>Math.min(5,Math.floor(score/100));
+const LV={1:'¡Nivel 2! Más asteroides',2:'¡Nivel 3! Más naves enemigas',3:'¡Nivel 4! Disparos más rápidos',4:'¡Nivel 5! Asteroides más veloces'};
+function win(){st='won';boom(player.x,player.y,'#7dff8a',30);$('w1').textContent=hits;$('w2').textContent=score;show('win')}
+function update(dt){
+ const dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),dy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0),sp=190;
+ if(dx||dy){const m=Math.hypot(dx,dy);player.x+=dx/m*sp*dt;player.y+=dy/m*sp*dt}
+ else if(target){const ex=target.x-player.x,ey=target.y-player.y,d=Math.hypot(ex,ey);if(d>3){const s=Math.min(d,sp*1.4*dt);player.x+=ex/d*s;player.y+=ey/d*s}}
+ player.x=Math.max(18,Math.min(W-18,player.x));player.y=Math.max(84,Math.min(H-22,player.y));
+ cool-=dt;if((keys[' ']||firing)&&cool<=0){bullets.push({x:player.x,y:player.y-18});cool=.26}
+ invuln-=dt;shake-=dt;msgT-=dt;tRock-=dt;tEnemy-=dt;
+ bullets.forEach(b=>b.y-=340*dt);bullets=bullets.filter(b=>b.y>-10);
+ ebullets.forEach(b=>b.y+=150*dt);ebullets=ebullets.filter(b=>b.y<H+10);
+ rocks.forEach(r=>{r.y+=r.vy*dt;r.x+=r.vx*dt;if(r.x<24||r.x>W-24)r.vx*=-1});rocks=rocks.filter(r=>r.y<H+30);
+ enemies.forEach(e=>{e.x+=e.vx*dt;e.sh-=dt;if(e.sh<=0){ebullets.push({x:e.x,y:e.y+12});e.sh=(lvl()>=3?R(8,14):R(16,26))/10}});enemies=enemies.filter(e=>e.x>-30&&e.x<W+30);
+ if(!rocks.some(r=>r.n===op.ans))spawnRock(op.ans);
+ if(rocks.length<(lvl()>=1?6:4)&&tRock<=0){spawnRock(wrongN());tRock=1.2+Math.random()}
+ if(enemies.length<(lvl()>=2?4:2)&&tEnemy<=0){const l=Math.random()<.5;enemies.push({x:l?-20:W+20,y:R(110,240),vx:(l?1:-1)*R(45,75),sh:1});tEnemy=(lvl()>=2?R(25,50):R(40,70))/10}
+
+ bl:for(const b of bullets){
+  for(const r of rocks){if(r.dead)continue;if(Math.hypot(b.x-r.x,b.y-r.y)<22){b.dead=1;
+    if(r.n===op.ans){boom(r.x,r.y,'#7dff8a',18);score+=10;hits++;if(score>=500){win();return}flash(score%100===0?LV[score/100]:'¡Correcto! +10','#7dff8a');newOp()}
+    else{r.dead=1;boom(r.x,r.y,'#ff9a4a');loseLife(true,'¡Número incorrecto!')}
+    continue bl}}
+  for(const e of enemies){if(!e.dead&&Math.abs(b.x-e.x)<17&&Math.abs(b.y-e.y)<12){b.dead=1;e.dead=1;boom(e.x,e.y,'#ff5a5a');continue bl}}
+ }
+ if(st!=='play')return;
+ for(const r of rocks)if(!r.dead&&invuln<=0&&Math.hypot(r.x-player.x,r.y-player.y)<30){r.dead=1;boom(r.x,r.y,'#ff9a4a');loseLife(false,'¡Choque con asteroide!')}
+ for(const e of enemies)if(!e.dead&&invuln<=0&&Math.abs(e.x-player.x)<26&&Math.abs(e.y-player.y)<22){e.dead=1;boom(e.x,e.y,'#ff5a5a');loseLife(false,'¡Choque con nave enemiga!')}
+ for(const b of ebullets)if(!b.dead&&invuln<=0&&Math.abs(b.x-player.x)<13&&Math.abs(b.y-player.y)<15){b.dead=1;loseLife(false,'¡Te dispararon!')}
+ bullets=bullets.filter(b=>!b.dead);rocks=rocks.filter(r=>!r.dead);enemies=enemies.filter(e=>!e.dead);ebullets=ebullets.filter(b=>!b.dead);
+}
+
+/* ---------- dibujo ---------- */
+function tx(t,x,y,size,col,al='center'){ctx.font=size+'px '+FONT;ctx.textAlign=al;ctx.textBaseline='middle';ctx.fillStyle=col;ctx.fillText(t,x,y)}
+function draw(){
+ ctx.save();if(shake>0&&st==='play')ctx.translate(R(-3,3),R(-3,3));
+ ctx.fillStyle='#05060f';ctx.fillRect(-5,-5,W+10,H+10);
+ stars.forEach(s=>{ctx.fillStyle=s.c;ctx.fillRect(s.x,s.y,s.z,s.z)});
+ if(st==='title'||st==='help'){ctx.drawImage(sPlayer,W/2-33,445+Math.sin(time*2)*6,66,60)}
+ else{
+  rocks.forEach(r=>{ctx.drawImage(sRocks[r.sp],r.x-22,r.y-22);
+   ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='#000';ctx.font='11px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeText(r.n,r.x,r.y+1);tx(r.n,r.x,r.y+1,11,'#fff')});
+  enemies.forEach(e=>ctx.drawImage(sEnemy,e.x-17,e.y-11));
+  bullets.forEach(b=>{ctx.fillStyle='#7dff8a';ctx.fillRect(b.x-1,b.y-8,3,12);ctx.fillStyle='#e6ffe9';ctx.fillRect(b.x,b.y-8,1,5)});
+  ebullets.forEach(b=>{ctx.fillStyle='#ff4d4d';ctx.fillRect(b.x-2,b.y-4,4,9);ctx.fillStyle='#ffb3b3';ctx.fillRect(b.x-1,b.y-3,2,4)});
+  if(st==='play'&&!(invuln>0&&Math.floor(time*14)%2))ctx.drawImage(sPlayer,player.x-16,player.y-15);
+ }
+ parts.forEach(p=>{ctx.globalAlpha=Math.max(0,p.l*2);ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,3,3)});ctx.globalAlpha=1;
+ ctx.restore();
+ if(st==='play'||st==='dying'||st==='over'||st==='won'){
+  ctx.fillStyle='rgba(5,6,15,.85)';ctx.fillRect(0,0,W,60);ctx.fillStyle='#1b2350';ctx.fillRect(0,60,W,2);
+  for(let i=0;i<lives;i++)ctx.drawImage(sPlayer,8+i*26,8,22,20);
+  tx('PTS '+score,W-8,18,9,'#ffd84a','right');tx('NIVEL '+Math.min(5,lvl()+1),W-8,36,8,'#5ee6ff','right');
+  tx(op.a+' + '+op.b+' = ?',W/2,43,18,'#5ee6ff');
+  if(msgT>0){ctx.globalAlpha=Math.min(1,msgT*2);tx(msg,W/2,78,9,msgC);ctx.globalAlpha=1}
+ }
+}
+
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;time+=dt;
+ stars.forEach(s=>{s.y+=s.s*dt;if(s.y>H){s.y=0;s.x=R(0,W)}});
+ if(parts)parts.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt});if(parts)parts=parts.filter(p=>p.l>0);
+ if(st==='play')update(dt);
+ draw();requestAnimationFrame(loop)}
+
+/* ---------- entrada ---------- */
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if(st==='play'&&(k.startsWith('arrow')||k===' '))e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false;firing=false});
+const pp=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H-40}};
+cv.addEventListener('pointerdown',e=>{target=pp(e);cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')target=pp(e)});
+cv.addEventListener('pointerup',()=>target=null);cv.addEventListener('pointercancel',()=>target=null);
+const f=$('fire');f.addEventListener('pointerdown',e=>{firing=true;e.preventDefault()});['pointerup','pointerleave','pointercancel'].forEach(n=>f.addEventListener(n,()=>firing=false));
+$('b1').onclick=()=>{st='help';show('help')};$('b2').onclick=start;$('b3').onclick=start;$('b4').onclick=start;
+show('title');requestAnimationFrame(t=>{last=t;loop(t)});
+</script>
+</body>
+</html>
